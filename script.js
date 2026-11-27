@@ -153,4 +153,181 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.project').forEach(project => {
         observer.observe(project);
     });
+
+    // ------------------------------------------------------------
+    // Lightbox: click a project photo to open it floating over a
+    // dark backdrop. Click/wheel-zoom, drag to pan once zoomed,
+    // click outside or Esc to close. No frame, no arrows.
+    // Only applies to plain (non-linked) .collage-item images —
+    // the home page's .collage-item <a> tiles keep navigating.
+    // ------------------------------------------------------------
+    const lightboxTargets = document.querySelectorAll('div.collage-item img');
+    let suppressNextClick = false; // set by the pan-to-scroll handler below
+
+    if (lightboxTargets.length) {
+        const overlay = document.createElement('div');
+        overlay.className = 'lightbox-overlay';
+        const lbImg = document.createElement('img');
+        overlay.appendChild(lbImg);
+        document.body.appendChild(overlay);
+
+        let scale = 1, originX = 0, originY = 0;
+        let isDragging = false, dragStartX = 0, dragStartY = 0, startOriginX = 0, startOriginY = 0;
+        let dragMoved = false;
+        const DRAG_THRESHOLD = 4; // px — below this, treat it as a click, not a drag
+        const MIN_SCALE = 1, MAX_SCALE = 4, ZOOM_STEP = 1.6;
+
+        function applyTransform() {
+            lbImg.style.transform = `translate(${originX}px, ${originY}px) scale(${scale})`;
+            lbImg.classList.toggle('zoomed', scale > 1);
+        }
+
+        function resetZoom() {
+            scale = 1;
+            originX = 0;
+            originY = 0;
+            applyTransform();
+        }
+
+        function openLightbox(src, alt) {
+            lbImg.src = src;
+            lbImg.alt = alt || '';
+            resetZoom();
+            overlay.classList.add('active');
+            document.body.classList.add('lightbox-open');
+        }
+
+        function closeLightbox() {
+            overlay.classList.remove('active');
+            document.body.classList.remove('lightbox-open');
+            resetZoom();
+        }
+
+        lightboxTargets.forEach(img => {
+            img.style.cursor = 'zoom-in';
+            img.addEventListener('click', () => {
+            if (suppressNextClick) { suppressNextClick = false; return; }
+            const big = img.src.replace('w_900', 'w_2400');
+            openLightbox(img.src, img.alt);   // se ve al instante con la miniatura ya cargada
+            lbImg.dataset.big = big;
+            const hi = new Image();
+            hi.onload = () => {
+                // solo cambia si sigue abierta esta misma foto
+                if (lbImg.dataset.big === big && overlay.classList.contains('active')) lbImg.src = big;
+            };
+            hi.src = big;
+            });
+        });
+
+        // Click the image: toggle zoomed <-> fit. Click the dark
+        // backdrop (not the image): close. A click that lands right
+        // after a drag (dragMoved) is ignored — it's not a real click.
+        overlay.addEventListener('click', (e) => {
+            if (dragMoved) {
+                dragMoved = false;
+                return;
+            }
+            if (e.target === lbImg) {
+                if (scale > 1) {
+                    resetZoom();
+                } else {
+                    scale = ZOOM_STEP;
+                    applyTransform();
+                }
+            } else {
+                closeLightbox();
+            }
+        });
+
+        // Mouse wheel: zoom in/out, clamped
+        overlay.addEventListener('wheel', (e) => {
+            if (!overlay.classList.contains('active')) return;
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.15 : -0.15;
+            scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale + delta));
+            if (scale === MIN_SCALE) { originX = 0; originY = 0; }
+            applyTransform();
+        }, { passive: false });
+
+        // Drag to pan once zoomed in
+        lbImg.addEventListener('mousedown', (e) => {
+            if (scale <= 1) return;
+            isDragging = true;
+            dragMoved = false;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            startOriginX = originX;
+            startOriginY = originY;
+            lbImg.classList.add('dragging');
+            e.preventDefault();
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+                dragMoved = true;
+            }
+            originX = startOriginX + dx;
+            originY = startOriginY + dy;
+            applyTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            lbImg.classList.remove('dragging');
+        });
+
+        // Esc closes
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.classList.contains('active')) {
+                closeLightbox();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------
+    // Drag-to-pan for .collage-scroll strips (left-click-drag or
+    // middle-click-drag), with the native scrollbar hidden via CSS.
+    // ------------------------------------------------------------
+    document.querySelectorAll('.collage-scroll').forEach(container => {
+        let isPanning = false;
+        let panMoved = false;
+        let panStartX = 0;
+        let scrollStart = 0;
+        const PAN_THRESHOLD = 4; // px — below this, it still counts as a click on the image
+
+        function startPan(clientX) {
+            isPanning = true;
+            panMoved = false;
+            panStartX = clientX;
+            scrollStart = container.scrollLeft;
+            container.classList.add('panning');
+        }
+
+        function movePan(clientX) {
+            if (!isPanning) return;
+            const dx = clientX - panStartX;
+            if (Math.abs(dx) > PAN_THRESHOLD) panMoved = true;
+            container.scrollLeft = scrollStart - dx;
+        }
+
+        function endPan() {
+            if (!isPanning) return;
+            isPanning = false;
+            container.classList.remove('panning');
+            if (panMoved) suppressNextClick = true; // don't let the trailing click open the lightbox
+        }
+
+        container.addEventListener('mousedown', (e) => {
+            if (e.button !== 0 && e.button !== 1) return; // left button or middle/scroll button only
+            e.preventDefault(); // also stops the native middle-click autoscroll icon
+            startPan(e.clientX);
+        });
+
+        window.addEventListener('mousemove', (e) => movePan(e.clientX));
+        window.addEventListener('mouseup', endPan);
+        window.addEventListener('mouseleave', endPan);
+    });
 });
