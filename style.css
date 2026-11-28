@@ -204,9 +204,11 @@ p.project-description {
 }
 
 .stills-page p, i {
-    font-size: 0.95rem;
-    letter-spacing: 0.01rem;
+    max-width: 320px;
+    letter-spacing: 0.08em;
 }
+
+.stills-page { --text-size: 1.3rem; }
 
 /* Base mobile styles */
 @media screen and (max-width: 480px) {
@@ -429,7 +431,7 @@ p.project-description {
 /* On phones, forget freeform placement (it doesn't scale down well)
    and fall back to a simple, safe single-column stack */
 @media (max-width: 767px) {
-    .collage {
+    .collage:not(.collage-horizontal) {
         position: static;
         min-height: 0;
         display: flex;
@@ -438,7 +440,7 @@ p.project-description {
         margin: 10px 0 40px;
     }
 
-    .collage-item {
+    .collage:not(.collage-horizontal) .collage-item {
         position: static !important;
         width: 100% !important;
         top: auto !important;
@@ -511,13 +513,7 @@ p.project-description {
     line-height: 1.4;
     letter-spacing: 0.02em;
     margin: 0;
-}
-
-@media (max-width: 767px) {
-    .collage.collage-horizontal {
-        height: 420px;
-    }
-}
+}       
 
 /* Lightbox — click a photo to float it over a darkened backdrop,
    with click/wheel zoom and drag-to-pan. No frame, no arrows. */
@@ -564,3 +560,22 @@ body.lightbox-open {
     overflow: hidden !important;
 }
 
+/* Escala del lienzo según el tamaño de pantalla (ajusta los números a tu gusto) */
+:root { --canvas-zoom: 1; }
+@media (max-width: 1024px) { :root { --canvas-zoom: 0.8; } }   /* tablets */
+@media (max-width: 767px)  { :root { --canvas-zoom: 0.6; } }   /* celulares */
+
+.collage.collage-horizontal {
+    zoom: var(--canvas-zoom);
+}
+
+/* En tablets, la home también se encoge un poco para que las fotos no se encimen */
+@media (min-width: 768px) and (max-width: 1024px) {
+    .home-page .collage { zoom: var(--canvas-zoom); }
+}
+
+/* El texto del collage conserva su tamaño legible aunque el lienzo se encoja */
+.collage-text h1,
+.collage-text p {
+    font-size: calc(var(--text-size, 0.8rem) / var(--canvas-zoom));
+}
