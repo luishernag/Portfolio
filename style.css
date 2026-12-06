@@ -579,3 +579,10 @@ body.lightbox-open {
 .collage-text p {
     font-size: calc(var(--text-size, 0.8rem) / var(--canvas-zoom));
 }
+
+.collage-item img,
+.lightbox-overlay img {
+    -webkit-touch-callout: none;   /* iPhone: sin menú al mantener presionado */
+    -webkit-user-drag: none;
+    user-select: none;
+}
